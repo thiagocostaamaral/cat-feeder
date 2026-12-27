@@ -47,12 +47,12 @@ h1 {
 }
 
 .tab {
-    flex: 1 1 30%;
+    flex: 1 1 22%;
     background: transparent;
     border: none;
     color: rgba(255, 255, 255, 0.45);
-    padding: 10px;
-    font-size: 14px;
+    padding: 9px 6px;
+    font-size: 13px;
     font-weight: 600;
     border-radius: 10px;
     cursor: pointer;
@@ -169,6 +169,11 @@ h1 {
 
 .btn:active {
     transform: scale(0.97);
+}
+
+.btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
 }
 
 .btn-rotate {

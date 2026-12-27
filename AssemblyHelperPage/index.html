@@ -375,6 +375,7 @@
 
       <p class="note">Pins used by this project. Motor 1 (dispensing) lives on the left: IN1-IN4 → pins 11/12/13/15. Motor 2 sits at the far right edge: IN1-IN4 → pins 29/31/33/35. PIR VCC is 3.3V (pin 17); verify it matches your sensor.</p>
       <p class="note">HX711 (load cell amplifier) must be powered from <code>3.3V</code> (pin 1), not 5V: its DT/SCK levels follow VCC, and 5V would push ~5V into the Pi's non-5V-tolerant GPIO. VCC → pin 1, GND → pin 6, DT → GPIO24 (pin 18), SCK → GPIO25 (pin 22). Load cell to HX711: Red → E+, Black → E-, White → A-, Green → A+ (colour order varies by cell, check its datasheet).</p>
+      <p class="note">LEDs via MOSFET: gate → GPIO26 (pin 37). The MOSFET switches the LED load; the GPIO only drives the gate (a few µA), so use a logic-level N-channel part for low-side switching: source → GND, drain → LED cathode, LED anode → supply via its current-limiting resistor. Add a 10k pull-down from the gate to GND so the LEDs stay off while the Pi is booting (before the pin is driven). Common ground between the LED supply and the Pi.</p>
     </div>
   </section>
 
@@ -416,7 +417,7 @@
       34: { fn: "GND",           type: "gnd" },
       35: { fn: "GPIO19 (MISO)", type: "gpio", role: "M2 IN4" },
       36: { fn: "GPIO16",        type: "gpio" },
-      37: { fn: "GPIO26",        type: "gpio" },
+      37: { fn: "GPIO26",        type: "gpio", role: "LEDs" },
       38: { fn: "GPIO20 (MOSI)", type: "gpio" },
       39: { fn: "GND",           type: "gnd" },
       40: { fn: "GPIO21 (SCLK)", type: "gpio" }

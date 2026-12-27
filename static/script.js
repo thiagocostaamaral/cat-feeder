@@ -5,6 +5,8 @@ let weightInterval = null;
 let historyInterval = null;
 let autoInterval = null;
 let autoState = null;
+let ledsInterval = null;
+let ledsState = null;
 let selectedMotor = 1;
 let motorRunning = false;
 
@@ -87,6 +89,7 @@ function switchTab(name) {
     stopWeightPolling();
     stopHistoryPolling();
     stopAutoPolling();
+    stopLedsPolling();
 
     if (name === "presence") startPresencePolling();
     if (name === "system") startSystemPolling();
@@ -95,6 +98,7 @@ function switchTab(name) {
         startHistoryPolling();
     }
     if (name === "auto") startAutoPolling();
+    if (name === "leds") startLedsPolling();
     if (name === "photos") fetchPhotos();
 }
 
@@ -313,6 +317,61 @@ async function stopAuto() {
         await fetch("/auto/stop", { method: "POST" });
     } catch {}
     fetchAuto();
+}
+
+function startLedsPolling() {
+    if (ledsInterval) return;
+    fetchLeds();
+    ledsInterval = setInterval(fetchLeds, 2000);
+}
+
+function stopLedsPolling() {
+    if (ledsInterval) {
+        clearInterval(ledsInterval);
+        ledsInterval = null;
+    }
+}
+
+async function fetchLeds() {
+    try {
+        const response = await fetch("/leds");
+        ledsState = await response.json();
+        renderLeds(ledsState);
+    } catch {}
+}
+
+function renderLeds(data) {
+    const status = document.getElementById("leds-status");
+    const button = document.getElementById("leds-toggle");
+    const pin = document.getElementById("leds-pin");
+
+    pin.textContent = "GPIO " + data.pin;
+
+    if (!data.available) {
+        status.textContent = "Leds · not connected";
+        status.className = "status error";
+        button.disabled = true;
+        return;
+    }
+
+    button.disabled = false;
+    if (data.on) {
+        status.textContent = "Leds · on";
+        status.className = "status success";
+        button.textContent = "Turn off";
+    } else {
+        status.textContent = "Leds · off";
+        status.className = "status idle";
+        button.textContent = "Turn on";
+    }
+}
+
+async function toggleLeds() {
+    try {
+        const response = await fetch("/leds/toggle", { method: "POST" });
+        ledsState = await response.json();
+        renderLeds(ledsState);
+    } catch {}
 }
 
 async function fetchPhotos() {

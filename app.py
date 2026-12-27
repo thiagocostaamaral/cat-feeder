@@ -6,6 +6,7 @@ from camera import CameraTrigger, list_photos, delete_photo, PHOTOS_DIR
 from scale import HX711
 from weightlog import WeightLog
 from auto_feeder import AutoFeeder
+from leds import Leds
 import config
 import os
 
@@ -15,6 +16,7 @@ motor2 = StepperMotor(pins=config.MOTOR2_PINS)
 camera = CameraTrigger(cooldown=60)
 presence = PresenceSensor(pin=config.PIR_PIN, on_detect=camera.on_detect)
 scale = HX711(dt_pin=config.HX711_DT_PIN, sck_pin=config.HX711_SCK_PIN)
+leds = Leds(pin=config.LED_PIN)
 weight_history = WeightLog(scale, presence)
 weight_history.start()
 auto_feeder = AutoFeeder(scale, motor)
@@ -142,6 +144,25 @@ def dose_auto():
 def stop_auto():
     auto_feeder.stop()
     return jsonify({"status":"ok"})
+
+@app.get("/leds")
+def get_leds():
+    return jsonify(leds.get_state())
+
+@app.post("/leds")
+def set_leds():
+    data = request.get_json(silent=True) or {}
+    if "on" not in data:
+        return jsonify({"status":"error","error":"on required"}), 400
+    if not leds.set(data["on"]):
+        return jsonify({"status":"error","error":leds.error or "leds not available"}), 503
+    return jsonify(leds.get_state())
+
+@app.post("/leds/toggle")
+def toggle_leds():
+    if not leds.toggle():
+        return jsonify({"status":"error","error":leds.error or "leds not available"}), 503
+    return jsonify(leds.get_state())
 
 @app.get("/photos")
 def get_photos():

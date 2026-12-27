@@ -20,6 +20,7 @@
             <button class="tab" onclick="switchTab('auto')">Auto</button>
             <button class="tab" onclick="switchTab('photos')">Photos</button>
             <button class="tab" onclick="switchTab('weight')">Weight</button>
+            <button class="tab" onclick="switchTab('leds')">Leds</button>
         </div>
 
         <div id="tab-feeder" class="tab-content active">
@@ -162,6 +163,18 @@
                 <span>now</span>
             </div>
             <div class="history-note">every 10 min · every 10 s while presence is detected</div>
+        </div>
+
+        <div id="tab-leds" class="tab-content">
+            <div id="leds-status" class="status idle">Leds · —</div>
+
+            <div class="controls" style="margin-top:16px">
+                <button class="btn btn-rotate" id="leds-toggle" onclick="toggleLeds()">
+                    Turn on
+                </button>
+            </div>
+
+            <div class="history-note" id="leds-pin">GPIO —</div>
         </div>
     </div>
 

@@ -10,6 +10,7 @@ Smart cat feeder web app running on a **Raspberry Pi**. Flask backend controls a
 - **Load cell:** `scale.py` (HX711 24-bit ADC, bit-banged directly over lgpio, powered from 3.3V)
 - **Weight history:** `weightlog.py` (background sampler: every 10 min, every 10 s while presence is detected)
 - **Feeding logic:** `auto_feeder.py` (weight-driven refill of motor 1 — replaces the old time scheduler)
+- **Leds:** `leds.py` (one GPIO drives a MOSFET gate, on/off only)
 - **Frontend:** HTML + CSS + vanilla JS (`templates/`, `static/`)
 - **Pi service:** systemd unit at `/etc/systemd/system/cat-feeder.service`
 
@@ -24,10 +25,11 @@ cat-feeder/
 ├── scale.py            # HX711 driver over lgpio + multi-point calibration (scale.json)
 ├── weightlog.py        # Periodic weight samples -> weight_log.jsonl (10min / 10s with presence)
 ├── auto_feeder.py      # Weight-driven motor 1 refill controller (feeding.json, feed_log.jsonl)
-├── config.py           # Configuration (pins: MOTOR_PINS, MOTOR2_PINS, PIR_PIN, HX711 pins)
+├── leds.py             # On/off control of the MOSFET-driven LEDs (LED_PIN)
+├── config.py           # Configuration (pins: MOTOR_PINS, MOTOR2_PINS, PIR_PIN, HX711 pins, LED_PIN)
 ├── requirements.txt    # Python dependencies
 ├── templates/
-│   ├── index.html      # Web UI (6 tabs)
+│   ├── index.html      # Web UI (7 tabs)
 │   └── configure.html  # Scale calibration page (/configure)
 ├── static/
 │   ├── style.css       # Dark glassmorphism theme
@@ -43,7 +45,7 @@ cat-feeder/
 ## API Endpoints
 | Method | Route           | Body              | Response                                      |
 |--------|-----------------|-------------------|-----------------------------------------------|
-| GET    | `/`             | —                 | HTML page (6 tabs: Feeder, Presence, System, Auto, Photos, Weight) |
+| GET    | `/`             | —                 | HTML page (7 tabs: Feeder, Presence, System, Auto, Photos, Weight, Leds) |
 | POST   | `/motor/open`   | —                 | `{"status":"ok"}`                             |
 | POST   | `/motor/close`  | —                 | `{"status":"ok"}`                             |
 | POST   | `/motor/rotate` | `{"rotation": N}` | `{"status":"ok","rotation":N}`                |
@@ -67,6 +69,9 @@ cat-feeder/
 | GET    | `/weight/history` | —               | `{"samples":[{"t":epoch,"g":N},...],"count":N,"idle_interval":600,"presence_interval":10,"presence":bool}` |
 | DELETE | `/weight/history` | —               | `{"status":"ok"}` (clears the log)             |
 | GET    | `/configure`    | —                 | HTML calibration page (separate from the tab UI) |
+| GET    | `/leds`         | —                 | `{"on":bool,"available":bool,"pin":N,"error":str|null}` |
+| POST   | `/leds`         | `{"on": true|false}` | leds state, or 400/503                    |
+| POST   | `/leds/toggle`  | —                 | leds state, or 503                             |
 
 Open = 512 steps, Close = -512 steps.
 Motor 1 dispensing pins = BCM [17,18,27,22] (physical 11,12,13,15). Motor 2 = BCM [5,6,13,19] (physical 29,31,33,35, at the far right edge of the header).
@@ -74,6 +79,7 @@ Presence samples = rolling last 120 seconds (1 sample/sec). Motion triggers came
 Status = live CPU/RAM/temp/uptime/time from /proc (100ms sample for CPU).
 Schedule = **removed** (was `scheduler.py` + `/schedule`). Motor 1 is now driven by `auto_feeder.py`; motor 2 stays manual. Do not re-add a time schedule.
 Photos = stored in `Photos/` directory, captured by OV5647 via rpicam-still when PIR detects motion.
+Leds = one MOSFET-driven LED channel on BCM 26 (physical pin 37, `LED_PIN` in `config.py`), on/off only, off at boot (claimed as output 0). `GET /leds` reports `{on, available, pin, error}`; `POST /leds {"on": bool}` and `POST /leds/toggle` set it. The Leds tab shows the state and a single toggle button.
 Weight = HX711 on BCM 24 (DT) / 25 (SCK), sampled ~10Hz by a background thread. Calibration is a table of `{grams, raw}` points persisted in `scale.json`; weight is piecewise-linear interpolation between points and linear extrapolation beyond the outer two. An inverted load cell (raw falls as weight rises) works fine — the sign comes from the measured points, not from a hardcoded offset.
 Weight workflow = the Weight tab shows the value + Tare + Configure. `/configure` is the calibration page: live raw/weight, a Capture button per point (median of 16 frames), a raw-vs-weight graph, and Save. Tare records the 0 g point. `calibrated:false` means fewer than 2 captured points.
 Weight history = `weightlog.py` appends one JSON line `{t, g}` to `weight_log.jsonl` every 600s, or every 10s while `presence.current` is true. Append-only on purpose (a full rewrite every 10s would wear the SD card). It only logs when the scale is calibrated and has no error, keeps the newest 5000 samples in memory (and rewrites the file when it passes 6000), and the Weight tab charts the last 1000 (`GET /weight/history`).
