@@ -11,6 +11,7 @@ Smart cat feeder web app running on a **Raspberry Pi**. Flask backend controls a
 - **Weight history:** `weightlog.py` (background sampler: every 10 min, every 10 s while presence is detected)
 - **Feeding logic:** `auto_feeder.py` (weight-driven refill of motor 1 — replaces the old time scheduler)
 - **Leds:** `leds.py` (one GPIO drives a MOSFET gate, on/off only)
+- **Telemetry push:** `uploader.py` (readings every 60 s, photos every 5 s while presence is on) — contract in `SERVER_API.md`
 - **Frontend:** HTML + CSS + vanilla JS (`templates/`, `static/`)
 - **Pi service:** systemd unit at `/etc/systemd/system/cat-feeder.service`
 
@@ -26,7 +27,9 @@ cat-feeder/
 ├── weightlog.py        # Periodic weight samples -> weight_log.jsonl (10min / 10s with presence)
 ├── auto_feeder.py      # Weight-driven motor 1 refill controller (feeding.json, feed_log.jsonl)
 ├── leds.py             # On/off control of the MOSFET-driven LEDs (LED_PIN)
-├── config.py           # Configuration (pins: MOTOR_PINS, MOTOR2_PINS, PIR_PIN, HX711 pins, LED_PIN)
+├── uploader.py         # Pushes readings + photos to SERVER_URL (see SERVER_API.md)
+├── SERVER_API.md       # Wire contract for the receiving server (read this before touching the uploader)
+├── config.py           # Configuration (pins, LED_PIN, SERVER_URL, DEVICE_ID, upload intervals)
 ├── requirements.txt    # Python dependencies
 ├── templates/
 │   ├── index.html      # Web UI (7 tabs)
@@ -52,7 +55,7 @@ cat-feeder/
 | POST   | `/motor2/open`  | —                 | `{"status":"ok"}`                             |
 | POST   | `/motor2/close` | —                 | `{"status":"ok"}`                             |
 | POST   | `/motor2/rotate`| `{"rotation": N}` | `{"status":"ok","rotation":N}`                |
-| GET    | `/presence`     | —                 | `{"current":bool,"samples":[0,1,0,...]}`      |
+| GET    | `/presence`     | —                 | `{"current":bool,"filtered":bool,"level":N,"threshold":N,"attack_s":N,"release_s":N,"samples":[0,1,0,...],"filtered_samples":[N,...]}` |
 | GET    | `/status`       | —                 | `{"cpu_percent":N,"ram":{...},"temperature_c":N,"uptime":"...","time":"HH:MM:SS"}` |
 | GET    | `/auto`         | —                 | `{"enabled":bool,"state":str,"message":str,"weight":N,"filtered_g":N,"low_g":N,"target_g":N,"grams_per_step":N,"low_for_s":N,"dwell_left_s":N,"cooldown_left_s":N,"last_reset":{t,reason},"last_refill":{...},"events":[...],"config":{...}}` |
 | POST   | `/auto`         | `{"enabled":b,"low_g":N,"target_g":N,...}` | updated state, or 400 |
@@ -69,17 +72,19 @@ cat-feeder/
 | GET    | `/weight/history` | —               | `{"samples":[{"t":epoch,"g":N},...],"count":N,"idle_interval":600,"presence_interval":10,"presence":bool}` |
 | DELETE | `/weight/history` | —               | `{"status":"ok"}` (clears the log)             |
 | GET    | `/configure`    | —                 | HTML calibration page (separate from the tab UI) |
-| GET    | `/leds`         | —                 | `{"on":bool,"available":bool,"pin":N,"error":str|null}` |
+| GET    | `/uploader`     | —                 | `{"readings_sent":N,"photos_sent":N,"failures":N,"last_error":str|null,"enabled":bool,"base_url":str,"device_id":str,"readings_interval":N,"photo_interval":N,"presence":bool}` |
+| GET    | `/leds`         | —                 | `{"on":bool,"manual":bool,"mode":"auto"|"manual","presence":bool,"presence_raw":bool,"available":bool,"pin":N,"error":str|null}` |
 | POST   | `/leds`         | `{"on": true|false}` | leds state, or 400/503                    |
 | POST   | `/leds/toggle`  | —                 | leds state, or 503                             |
 
 Open = 512 steps, Close = -512 steps.
 Motor 1 dispensing pins = BCM [17,18,27,22] (physical 11,12,13,15). Motor 2 = BCM [5,6,13,19] (physical 29,31,33,35, at the far right edge of the header).
-Presence samples = rolling last 120 seconds (1 sample/sec). Motion triggers camera (60s cooldown).
+Presence = raw PIR reading at 1 Hz (`current`, `samples`, rolling last 120 s) plus a **slew-limited filter**: `level` rises to 1.0 over `PRESENCE_ATTACK_S` (3 s) while motion is present and decays to 0.0 over `PRESENCE_RELEASE_S` (10 s) when it stops (config.py; `PRESENCE_THRESHOLD` = 0.5). `filtered` = `level >= threshold`, and `filtered_samples` is the plotted history. This is the "effective presence" used by the LED and by telemetry/photos; the raw value is still exposed as `current`. With the defaults it fires after ~2 s of motion and clears ~6 s after motion stops, so the 2 s on / 1 s off PIR flicker is seen as continuous presence. Motion still triggers the camera (60s cooldown) on the raw edge.
 Status = live CPU/RAM/temp/uptime/time from /proc (100ms sample for CPU).
 Schedule = **removed** (was `scheduler.py` + `/schedule`). Motor 1 is now driven by `auto_feeder.py`; motor 2 stays manual. Do not re-add a time schedule.
 Photos = stored in `Photos/` directory, captured by OV5647 via rpicam-still when PIR detects motion.
-Leds = one MOSFET-driven LED channel on BCM 26 (physical pin 37, `LED_PIN` in `config.py`), on/off only, off at boot (claimed as output 0). `GET /leds` reports `{on, available, pin, error}`; `POST /leds {"on": bool}` and `POST /leds/toggle` set it. The Leds tab shows the state and a single toggle button.
+Leds = one MOSFET-driven LED channel on BCM 26 (physical pin 37, `LED_PIN` in `config.py`), off at boot (claimed as output 0). **Default mode is `auto`**: the LED follows the **filtered** presence (`presence.filtered`, falling back to `current` if the sensor has no filter) — on while presence is detected, off otherwise (0.5 s follow loop in `leds.py`). `POST /leds {"on": bool}` and `POST /leds/toggle` are a **manual override** (`mode: "manual"`); any **presence edge** (0→1 or 1→0 of the filtered value) clears the override and returns to `auto`, so a forced "on" survives until the next movement starts, and everything is back to normal from the following stop. `GET /leds` reports `{on, manual, mode, presence, presence_raw, available, pin, error}`. The Leds tab shows the state, the mode and a toggle button.
+Upload = `uploader.py` POSTs to `SERVER_URL` (`config.py`, default `http://192.168.15.28:8088`): **readings every 60 s** (`READINGS_INTERVAL_S`) as JSON to `/api/v1/readings`, and **photos every 5 s** (`PHOTO_INTERVAL_S`) while the filtered presence is true as multipart to `/api/v1/photos`. The contract (fields, types, headers, examples) lives in `SERVER_API.md` — read that before changing the uploader. No retries/queue: a failed post is counted in `GET /uploader` and the next sample goes on the next interval. Uploads use temporary captures (`camera.capture_blob`) and are not saved in `Photos/`.
 Weight = HX711 on BCM 24 (DT) / 25 (SCK), sampled ~10Hz by a background thread. Calibration is a table of `{grams, raw}` points persisted in `scale.json`; weight is piecewise-linear interpolation between points and linear extrapolation beyond the outer two. An inverted load cell (raw falls as weight rises) works fine — the sign comes from the measured points, not from a hardcoded offset.
 Weight workflow = the Weight tab shows the value + Tare + Configure. `/configure` is the calibration page: live raw/weight, a Capture button per point (median of 16 frames), a raw-vs-weight graph, and Save. Tare records the 0 g point. `calibrated:false` means fewer than 2 captured points.
 Weight history = `weightlog.py` appends one JSON line `{t, g}` to `weight_log.jsonl` every 600s, or every 10s while `presence.current` is true. Append-only on purpose (a full rewrite every 10s would wear the SD card). It only logs when the scale is calibrated and has no error, keeps the newest 5000 samples in memory (and rewrites the file when it passes 6000), and the Weight tab charts the last 1000 (`GET /weight/history`).

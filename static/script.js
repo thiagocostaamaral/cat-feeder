@@ -125,19 +125,21 @@ async function fetchPresence() {
 function updatePresenceUI(data) {
     const dot = document.getElementById("presence-dot");
     const label = document.getElementById("presence-label");
+    const active = data.filtered !== undefined ? data.filtered : data.current;
+    const pct = data.level !== undefined ? " · " + Math.round(data.level * 100) + "%" : "";
 
-    if (data.current) {
+    if (active) {
         dot.classList.add("active");
-        label.textContent = "Presence detected";
+        label.textContent = "Presence detected" + pct;
     } else {
         dot.classList.remove("active");
-        label.textContent = "No presence";
+        label.textContent = "No presence" + pct;
     }
 
-    drawGraph(data.samples);
+    drawGraph(data.samples, data.filtered_samples || [], data.threshold);
 }
 
-function drawGraph(samples) {
+function drawGraph(samples, filtered, threshold) {
     const canvas = document.getElementById("presence-graph");
     const container = canvas.parentElement;
     const w = container.clientWidth - 16;
@@ -162,9 +164,35 @@ function drawGraph(samples) {
         const barH = samples[i] ? h * 0.85 : 4;
         const y = h - barH;
 
-        ctx.fillStyle = samples[i] ? "#4ade80" : "rgba(255,255,255,0.08)";
+        ctx.fillStyle = samples[i] ? "rgba(74, 222, 128, 0.35)" : "rgba(255,255,255,0.08)";
         ctx.fillRect(x + 1, y, barW - 2, barH);
     }
+
+    if (!filtered || !filtered.length) return;
+
+    const step = w / filtered.length;
+
+    if (threshold !== undefined) {
+        const ty = h - threshold * h * 0.85;
+        ctx.strokeStyle = "rgba(255,255,255,0.2)";
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, ty);
+        ctx.lineTo(w, ty);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+
+    ctx.strokeStyle = "#60a5fa";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    filtered.forEach((value, i) => {
+        const x = i * step + step / 2;
+        const y = h - value * h * 0.85;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
 }
 
 function startSystemPolling() {
@@ -345,7 +373,7 @@ function renderLeds(data) {
     const button = document.getElementById("leds-toggle");
     const pin = document.getElementById("leds-pin");
 
-    pin.textContent = "GPIO " + data.pin;
+    pin.textContent = "GPIO " + data.pin + " · " + data.mode;
 
     if (!data.available) {
         status.textContent = "Leds · not connected";

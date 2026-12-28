@@ -7,6 +7,7 @@ from scale import HX711
 from weightlog import WeightLog
 from auto_feeder import AutoFeeder
 from leds import Leds
+from uploader import Uploader
 import config
 import os
 
@@ -14,13 +15,28 @@ app = Flask(__name__)
 motor = StepperMotor(pins=config.MOTOR_PINS)
 motor2 = StepperMotor(pins=config.MOTOR2_PINS)
 camera = CameraTrigger(cooldown=60)
-presence = PresenceSensor(pin=config.PIR_PIN, on_detect=camera.on_detect)
+presence = PresenceSensor(
+    pin=config.PIR_PIN,
+    on_detect=camera.on_detect,
+    attack_s=config.PRESENCE_ATTACK_S,
+    release_s=config.PRESENCE_RELEASE_S,
+    threshold=config.PRESENCE_THRESHOLD
+)
 scale = HX711(dt_pin=config.HX711_DT_PIN, sck_pin=config.HX711_SCK_PIN)
-leds = Leds(pin=config.LED_PIN)
+leds = Leds(pin=config.LED_PIN, presence=presence)
 weight_history = WeightLog(scale, presence)
 weight_history.start()
 auto_feeder = AutoFeeder(scale, motor)
 auto_feeder.start()
+uploader = Uploader(
+    scale, presence, auto_feeder, leds,
+    base_url=config.SERVER_URL,
+    device_id=config.DEVICE_ID,
+    readings_interval=config.READINGS_INTERVAL_S,
+    photo_interval=config.PHOTO_INTERVAL_S,
+    enabled=config.UPLOAD_ENABLED
+)
+uploader.start()
 
 @app.post("/motor/open")
 def open_motor():
@@ -148,6 +164,10 @@ def stop_auto():
 @app.get("/leds")
 def get_leds():
     return jsonify(leds.get_state())
+
+@app.get("/uploader")
+def get_uploader():
+    return jsonify(uploader.get_state())
 
 @app.post("/leds")
 def set_leds():
