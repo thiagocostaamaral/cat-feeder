@@ -243,6 +243,39 @@
       border-radius: 4px;
       font-size: 0.78rem;
     }
+
+    .wire-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.78rem;
+    }
+
+    .wire-table th {
+      text-align: left;
+      color: var(--muted);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 6px 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .wire-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      vertical-align: top;
+    }
+
+    .wire-table .wire-group td {
+      padding-top: 14px;
+      color: var(--muted);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 700;
+      border-bottom: none;
+    }
   </style>
 </head>
 <body>
@@ -333,6 +366,7 @@
     <div class="tabs">
       <button class="tab active" data-tab="general">General info</button>
       <button class="tab" data-tab="connections">Connections</button>
+      <button class="tab" data-tab="wiring">Wiring map</button>
     </div>
 
     <div class="tab-panel active" id="panel-general">
@@ -376,6 +410,60 @@
       <p class="note">Pins used by this project. Motor 1 (dispensing) lives on the left: IN1-IN4 → pins 11/12/13/15. Motor 2 sits at the far right edge: IN1-IN4 → pins 29/31/33/35. PIR VCC is 3.3V (pin 17); verify it matches your sensor.</p>
       <p class="note">HX711 (load cell amplifier) must be powered from <code>3.3V</code> (pin 1), not 5V: its DT/SCK levels follow VCC, and 5V would push ~5V into the Pi's non-5V-tolerant GPIO. VCC → pin 1, GND → pin 6, DT → GPIO24 (pin 18), SCK → GPIO25 (pin 22). Load cell to HX711: Red → E+, Black → E-, White → A-, Green → A+ (colour order varies by cell, check its datasheet).</p>
       <p class="note">LEDs via MOSFET: gate → GPIO26 (pin 37). The MOSFET switches the LED load; the GPIO only drives the gate (a few µA), so use a logic-level N-channel part for low-side switching: source → GND, drain → LED cathode, LED anode → supply via its current-limiting resistor. Add a 10k pull-down from the gate to GND so the LEDs stay off while the Pi is booting (before the pin is driven). Common ground between the LED supply and the Pi.</p>
+    </div>
+
+    <div class="tab-panel" id="panel-wiring">
+      <p class="note" style="margin-top:0">Everything connected to the Pi, by device and by pin. <code>BCM</code> is the software number, <code>pin</code> is the physical header pin, <code>config.py</code> is where the software reads it.</p>
+
+      <div style="overflow-x:auto">
+        <table class="wire-table">
+          <thead>
+            <tr><th>Component</th><th>Signal</th><th>BCM</th><th>Pin</th><th>Notes</th></tr>
+          </thead>
+          <tbody>
+            <tr class="wire-group"><td colspan="5">Stepper motor 1 — food auger</td></tr>
+            <tr><td>ULN2003 board IN1</td><td>MOTOR1_IN1</td><td>17</td><td>11</td><td rowspan="4"><code>MOTOR_PINS</code></td></tr>
+            <tr><td>ULN2003 IN2</td><td>MOTOR1_IN2</td><td>18</td><td>12</td></tr>
+            <tr><td>ULN2003 IN3</td><td>MOTOR1_IN3</td><td>27</td><td>13</td></tr>
+            <tr><td>ULN2003 IN4</td><td>MOTOR1_IN4</td><td>22</td><td>15</td></tr>
+
+            <tr class="wire-group"><td colspan="5">Stepper motor 2 — gate</td></tr>
+            <tr><td>ULN2003 board IN1</td><td>MOTOR2_IN1</td><td>5</td><td>29</td><td rowspan="4"><code>MOTOR2_PINS</code></td></tr>
+            <tr><td>ULN2003 IN2</td><td>MOTOR2_IN2</td><td>6</td><td>31</td></tr>
+            <tr><td>ULN2003 IN3</td><td>MOTOR2_IN3</td><td>13</td><td>33</td></tr>
+            <tr><td>ULN2003 IN4</td><td>MOTOR2_IN4</td><td>19</td><td>35</td></tr>
+
+            <tr class="wire-group"><td colspan="5">HX711 + load cell (scale)</td></tr>
+            <tr><td>HX711 VCC</td><td>3.3V</td><td>—</td><td>1</td><td>3.3 V, not 5 V — DT/SCK follow VCC</td></tr>
+            <tr><td>HX711 GND</td><td>GND</td><td>—</td><td>6</td><td></td></tr>
+            <tr><td>HX711 DT (DOUT)</td><td>HX711_DT</td><td>24</td><td>18</td><td><code>HX711_DT_PIN</code></td></tr>
+            <tr><td>HX711 SCK (PD_SCK)</td><td>HX711_SCK</td><td>25</td><td>22</td><td><code>HX711_SCK_PIN</code></td></tr>
+            <tr><td>Load cell</td><td>E+/E−/A+/A−</td><td>—</td><td>—</td><td>to HX711: Red→E+, Black→E−, White→A−, Green→A+</td></tr>
+
+            <tr class="wire-group"><td colspan="5">MH-SR602 PIR sensor</td></tr>
+            <tr><td>PIR VCC</td><td>3.3V</td><td>—</td><td>17</td><td>3.3 V; check the sensor's rating</td></tr>
+            <tr><td>PIR GND</td><td>GND</td><td>—</td><td>9</td><td></td></tr>
+            <tr><td>PIR OUT</td><td>PIR</td><td>23</td><td>16</td><td><code>PIR_PIN</code></td></tr>
+
+            <tr class="wire-group"><td colspan="5">LEDs via MOSFET</td></tr>
+            <tr><td>MOSFET gate</td><td>LED</td><td>26</td><td>37</td><td><code>LED_PIN</code>; 10k gate→GND pull-down</td></tr>
+            <tr><td>MOSFET source</td><td>GND</td><td>—</td><td>—</td><td>common ground with the Pi</td></tr>
+            <tr><td>LEDs</td><td>LED supply</td><td>—</td><td>—</td><td>through current-limiting resistor; drain→LED cathode</td></tr>
+
+            <tr class="wire-group"><td colspan="5">Camera</td></tr>
+            <tr><td>OV5647 camera</td><td>CSI</td><td>—</td><td>—</td><td>ribbon to the CSI connector</td></tr>
+
+            <tr class="wire-group"><td colspan="5">Power / network (not GPIO numbers)</td></tr>
+            <tr><td>Pi 5V</td><td>5V</td><td>—</td><td>2, 4</td><td>Pi supply</td></tr>
+            <tr><td>Motor 1 driver</td><td>5V + GND</td><td>—</td><td>—</td><td>ULN2003 board from 5 V (common GND)</td></tr>
+            <tr><td>Motor 2 driver</td><td>5V + GND</td><td>—</td><td>—</td><td>ULN2003 board from 5 V (common GND)</td></tr>
+            <tr><td>LED supply</td><td>LED V+</td><td>—</td><td>—</td><td>from the LED supply, not from a GPIO</td></tr>
+            <tr><td>Network</td><td>Ethernet / Wi-Fi</td><td>—</td><td>—</td><td>hostname <code>RaspberryThiago</code>, port 5000</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="note">Every GPIO above is in use. Free GPIOs: BCM 4, 7, 8, 9, 10, 11, 12, 14, 15, 16, 20, 21 — 12 spare.</p>
     </div>
   </section>
 
