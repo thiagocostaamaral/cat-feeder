@@ -27,8 +27,6 @@ DEFAULTS = {
     "grams_per_step": 0.08,
 }
 
-CHUNK_STEPS = 25
-
 
 class AutoFeeder:
     def __init__(self, scale, motor, config_path=None, event_path=None, poll=1.0):
@@ -159,14 +157,10 @@ class AutoFeeder:
         return min(steps, cfg["max_cycle_steps"])
 
     def _dose(self, steps):
-        done = 0
-        while done < steps:
-            if self._stop_requested:
-                break
-            chunk = min(CHUNK_STEPS, steps - done)
-            self.motor.rotate(chunk)
-            done += chunk
-        return done
+        if self._stop_requested:
+            return 0
+        done = self.motor.rotate(steps, stop_flag=lambda: self._stop_requested)
+        return steps if done is None else done
 
     def _learn(self, delta, steps):
         if steps <= 0 or delta <= 0:

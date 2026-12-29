@@ -99,6 +99,7 @@ function switchTab(name) {
     }
     if (name === "auto") startAutoPolling();
     if (name === "leds") startLedsPolling();
+    if (name === "settings") fetchSettings();
     if (name === "photos") fetchPhotos();
 }
 
@@ -609,4 +610,100 @@ function drawHistory(samples, presence) {
         ctx.arc(width - 8, 8, 3, 0, Math.PI * 2);
         ctx.fill();
     }
+}
+
+let settingsState = null;
+
+const SETTINGS_FIELDS = {
+    "set-open-steps": "open_steps",
+    "set-motor-delay": "motor_delay_ms",
+    "set-ramp": "motor_ramp_pulses",
+    "set-start-delay": "motor_start_delay_ms",
+    "set-photo-interval": "photo_interval_s",
+    "set-readings-interval": "readings_interval_s",
+    "set-attack": "presence_attack_s",
+    "set-release": "presence_release_s",
+    "set-threshold": "presence_threshold",
+    "set-server": "server_url",
+    "set-device": "device_id"
+};
+
+async function fetchSettings() {
+    try {
+        const response = await fetch("/settings");
+        settingsState = await response.json();
+        renderSettings(settingsState);
+    } catch {}
+}
+
+function renderSettings(data) {
+    for (const [id, key] of Object.entries(SETTINGS_FIELDS)) {
+        const el = document.getElementById(id);
+        if (el && document.activeElement !== el) el.value = data[key];
+    }
+
+    const mode = document.getElementById("set-motor-mode");
+    if (mode && document.activeElement !== mode) mode.value = data.motor_mode;
+
+    const upload = document.getElementById("set-upload");
+    upload.textContent = "Upload: " + (data.upload_enabled ? "on" : "off");
+
+    const status = document.getElementById("settings-status");
+    status.textContent = "Settings · loaded";
+    status.className = "status idle";
+}
+
+async function saveSettings() {
+    const payload = {};
+    for (const [id, key] of Object.entries(SETTINGS_FIELDS)) {
+        const el = document.getElementById(id);
+        if (el) payload[key] = el.value;
+    }
+    payload.motor_mode = document.getElementById("set-motor-mode").value;
+
+    const status = document.getElementById("settings-status");
+    status.textContent = "Settings · saving...";
+    status.className = "status loading";
+
+    try {
+        const response = await fetch("/settings", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (result.status === "error") {
+            status.textContent = "Settings · " + result.error;
+            status.className = "status error";
+            return;
+        }
+        settingsState = result;
+        renderSettings(result);
+        status.textContent = "Settings · saved";
+        status.className = "status success";
+    } catch {
+        status.textContent = "Settings · save failed";
+        status.className = "status error";
+    }
+}
+
+async function toggleUpload() {
+    const next = !(settingsState && settingsState.upload_enabled);
+    try {
+        const response = await fetch("/settings", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ upload_enabled: next })
+        });
+        settingsState = await response.json();
+        renderSettings(settingsState);
+    } catch {}
+}
+
+function toggleHint(button) {
+    const hint = document.getElementById("hint-" + button.dataset.hint);
+    if (!hint) return;
+    const open = hint.classList.toggle("open");
+    button.classList.toggle("open", open);
+    button.setAttribute("aria-expanded", open ? "true" : "false");
 }

@@ -8,19 +8,28 @@ from weightlog import WeightLog
 from auto_feeder import AutoFeeder
 from leds import Leds
 from uploader import Uploader
+from settings import Settings
 import config
 import os
 
 app = Flask(__name__)
-motor = StepperMotor(pins=config.MOTOR_PINS)
-motor2 = StepperMotor(pins=config.MOTOR2_PINS)
+settings = Settings()
+
+motor = StepperMotor(pins=config.MOTOR_PINS, mode=settings.get("motor_mode"),
+                     delay=settings.get("motor_delay_ms") / 1000.0,
+                     ramp=settings.get("motor_ramp_pulses"),
+                     start_delay=settings.get("motor_start_delay_ms") / 1000.0)
+motor2 = StepperMotor(pins=config.MOTOR2_PINS, mode=settings.get("motor_mode"),
+                      delay=settings.get("motor_delay_ms") / 1000.0,
+                      ramp=settings.get("motor_ramp_pulses"),
+                      start_delay=settings.get("motor_start_delay_ms") / 1000.0)
 camera = CameraTrigger(cooldown=60)
 presence = PresenceSensor(
     pin=config.PIR_PIN,
     on_detect=camera.on_detect,
-    attack_s=config.PRESENCE_ATTACK_S,
-    release_s=config.PRESENCE_RELEASE_S,
-    threshold=config.PRESENCE_THRESHOLD
+    attack_s=settings.get("presence_attack_s"),
+    release_s=settings.get("presence_release_s"),
+    threshold=settings.get("presence_threshold")
 )
 scale = HX711(dt_pin=config.HX711_DT_PIN, sck_pin=config.HX711_SCK_PIN)
 leds = Leds(pin=config.LED_PIN, presence=presence)
@@ -30,24 +39,40 @@ auto_feeder = AutoFeeder(scale, motor)
 auto_feeder.start()
 uploader = Uploader(
     scale, presence, auto_feeder, leds,
-    base_url=config.SERVER_URL,
-    device_id=config.DEVICE_ID,
-    readings_interval=config.READINGS_INTERVAL_S,
-    photo_interval=config.PHOTO_INTERVAL_S,
-    enabled=config.UPLOAD_ENABLED
+    base_url=settings.get("server_url"),
+    device_id=settings.get("device_id"),
+    readings_interval=settings.get("readings_interval_s"),
+    photo_interval=settings.get("photo_interval_s"),
+    enabled=settings.get("upload_enabled")
 )
 uploader.start()
+
+
+def apply_settings(values):
+    for stepper in (motor, motor2):
+        stepper.mode = values["motor_mode"]
+        stepper.delay = values["motor_delay_ms"] / 1000.0
+        stepper.ramp = values["motor_ramp_pulses"]
+        stepper.start_delay = values["motor_start_delay_ms"] / 1000.0
+    presence.attack_s = values["presence_attack_s"]
+    presence.release_s = values["presence_release_s"]
+    presence.threshold = values["presence_threshold"]
+    uploader.base_url = values["server_url"].rstrip("/")
+    uploader.device_id = values["device_id"]
+    uploader.readings_interval = values["readings_interval_s"]
+    uploader.photo_interval = values["photo_interval_s"]
+    uploader.enabled = values["upload_enabled"]
 
 @app.post("/motor/open")
 def open_motor():
     auto_feeder.stop()
-    motor.rotate(512)
+    motor.rotate(settings.get("open_steps"))
     return jsonify({"status":"ok"})
 
 @app.post("/motor/close")
 def close_motor():
     auto_feeder.stop()
-    motor.rotate(-512)
+    motor.rotate(-settings.get("open_steps"))
     return jsonify({"status":"ok"})
 
 @app.post("/motor/rotate")
@@ -60,12 +85,12 @@ def rotate_motor():
 
 @app.post("/motor2/open")
 def open_motor2():
-    motor2.rotate(512)
+    motor2.rotate(settings.get("open_steps"))
     return jsonify({"status":"ok"})
 
 @app.post("/motor2/close")
 def close_motor2():
-    motor2.rotate(-512)
+    motor2.rotate(-settings.get("open_steps"))
     return jsonify({"status":"ok"})
 
 @app.post("/motor2/rotate")
@@ -196,6 +221,22 @@ def serve_photo(name):
 def remove_photo(name):
     delete_photo(name)
     return jsonify({"status":"ok"})
+
+@app.get("/settings")
+def get_settings():
+    return jsonify(settings.get())
+
+@app.post("/settings")
+def set_settings():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"status":"error","error":"settings must be an object"}), 400
+    try:
+        values = settings.update(data)
+    except ValueError as exc:
+        return jsonify({"status":"error","error":str(exc)}), 400
+    apply_settings(values)
+    return jsonify(values)
 
 @app.get("/")
 def index():

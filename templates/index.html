@@ -21,6 +21,7 @@
             <button class="tab" onclick="switchTab('photos')">Photos</button>
             <button class="tab" onclick="switchTab('weight')">Weight</button>
             <button class="tab" onclick="switchTab('leds')">Leds</button>
+            <button class="tab" onclick="switchTab('settings')">Settings</button>
         </div>
 
         <div id="tab-feeder" class="tab-content active">
@@ -175,6 +176,147 @@
             </div>
 
             <div class="history-note" id="leds-pin">GPIO —</div>
+        </div>
+        <div id="tab-settings" class="tab-content">
+            <div id="settings-status" class="status idle">Settings · —</div>
+
+            <div class="controls" style="margin-top:16px">
+                <div class="input-group">
+                    <label for="set-open-steps">Open steps</label>
+                    <button class="hint-btn" type="button" data-hint="open_steps"
+                            aria-expanded="false" title="How far Open and Close move, in steps. 512 = one full turn. Close uses the opposite sign; applies to both motors."
+                            onclick="toggleHint(this)">?</button>
+                    <input id="set-open-steps" type="number" step="1">
+                    <span>steps</span>
+                </div>
+                <div class="setting-hint" id="hint-open_steps">How far the <b>Open</b> and <b>Close</b> buttons move, in steps (512 = one full turn). Close always moves by the same amount in the opposite direction, and this value applies to both motors.</div>
+
+                <div class="input-group">
+                    <label for="set-motor-mode">Motor mode</label>
+                    <button class="hint-btn" type="button" data-hint="motor_mode"
+                            aria-expanded="false" title="Coil drive pattern. full-step: two coils on, ~1.4x torque. half-step: older pattern, less torque."
+                            onclick="toggleHint(this)">?</button>
+                    <select id="set-motor-mode">
+                        <option value="full">full-step</option>
+                        <option value="half">half-step</option>
+                    </select>
+                </div>
+                <div class="setting-hint" id="hint-motor_mode"><b>full-step</b> keeps two coils energized — about 40% more torque (good under load). <b>half-step</b> is the older 8-state pattern, a bit weaker. The step size per API step is the same in both.</div>
+
+                <div class="input-group">
+                    <label for="set-motor-delay">Motor delay</label>
+                    <button class="hint-btn" type="button" data-hint="motor_delay_ms"
+                            aria-expanded="false" title="Time between coil updates. Lower = faster and weaker; higher = slower and stronger."
+                            onclick="toggleHint(this)">?</button>
+                    <input id="set-motor-delay" type="number" step="0.5" min="0.1">
+                    <span>ms</span>
+                </div>
+                <div class="setting-hint" id="hint-motor_delay_ms">Delay between coil updates — the cruise speed. At 3 ms the motor runs ~9.8 RPM (full-step); 1 ms would be ~29 RPM. <b>Increase</b> it to go slower with more torque, <b>decrease</b> it to go faster.</div>
+
+                <div class="input-group">
+                    <label for="set-ramp">Ramp</label>
+                    <button class="hint-btn" type="button" data-hint="motor_ramp_pulses"
+                            aria-expanded="false" title="Number of pulses used to ramp the speed up at the start and down at the end. 0 = no ramp."
+                            onclick="toggleHint(this)">?</button>
+                    <input id="set-ramp" type="number" step="1" min="0">
+                    <span>pulses</span>
+                </div>
+                <div class="setting-hint" id="hint-motor_ramp_pulses">How many coil pulses the speed takes to ramp from the start delay to the cruise delay at the beginning of a move, and back up at the end. <b>0</b> disables the ramp (instant full speed).</div>
+
+                <div class="input-group">
+                    <label for="set-start-delay">Start delay</label>
+                    <button class="hint-btn" type="button" data-hint="motor_start_delay_ms"
+                            aria-expanded="false" title="Delay of the first and last pulse; eases to Motor delay. Higher = gentler start."
+                            onclick="toggleHint(this)">?</button>
+                    <input id="set-start-delay" type="number" step="0.5" min="0">
+                    <span>ms</span>
+                </div>
+                <div class="setting-hint" id="hint-motor_start_delay_ms">The delay of the very first (and last) pulse of a move; it eases from this value to Motor delay over the ramp. <b>Higher</b> = softer start, helps against skipping steps under load.</div>
+
+                <div class="input-group">
+                    <label for="set-photo-interval">Photo every</label>
+                    <button class="hint-btn" type="button" data-hint="photo_interval_s"
+                            aria-expanded="false" title="How often a photo is sent while presence is detected."
+                            onclick="toggleHint(this)">?</button>
+                    <input id="set-photo-interval" type="number" step="1" min="1">
+                    <span>s</span>
+                </div>
+                <div class="setting-hint" id="hint-photo_interval_s">How often a camera photo is uploaded to the server <b>while presence is detected</b>. Nothing is sent when there is no presence.</div>
+
+                <div class="input-group">
+                    <label for="set-readings-interval">Readings every</label>
+                    <button class="hint-btn" type="button" data-hint="readings_interval_s"
+                            aria-expanded="false" title="How often the CPU/temp/weight readings are pushed to the server."
+                            onclick="toggleHint(this)">?</button>
+                    <input id="set-readings-interval" type="number" step="1" min="1">
+                    <span>s</span>
+                </div>
+                <div class="setting-hint" id="hint-readings_interval_s">How often the readings (CPU, RAM, temperature, weight, auto-feeding state, LEDs) are pushed to the server as JSON.</div>
+
+                <div class="input-group">
+                    <label for="set-attack">Presence attack</label>
+                    <button class="hint-btn" type="button" data-hint="presence_attack_s"
+                            aria-expanded="false" title="Seconds the filtered presence takes to rise to full while motion continues."
+                            onclick="toggleHint(this)">?</button>
+                    <input id="set-attack" type="number" step="0.5" min="0.1">
+                    <span>s</span>
+                </div>
+                <div class="setting-hint" id="hint-presence_attack_s">Seconds the filtered presence needs to rise from 0 to 1 while motion continues. <b>Shorter</b> = the LED/photo trigger reacts sooner.</div>
+
+                <div class="input-group">
+                    <label for="set-release">Presence release</label>
+                    <button class="hint-btn" type="button" data-hint="presence_release_s"
+                            aria-expanded="false" title="Seconds the filtered presence takes to fall back to 0 after motion stops."
+                            onclick="toggleHint(this)">?</button>
+                    <input id="set-release" type="number" step="0.5" min="0.1">
+                    <span>s</span>
+                </div>
+                <div class="setting-hint" id="hint-presence_release_s">Seconds the filtered presence needs to fall from 1 back to 0 after motion stops. <b>Longer</b> = the LED and photo trigger stay on longer after the cat leaves.</div>
+
+                <div class="input-group">
+                    <label for="set-threshold">Threshold</label>
+                    <button class="hint-btn" type="button" data-hint="presence_threshold"
+                            aria-expanded="false" title="Filter level (0-1) at which presence counts as on. Lower = triggers sooner."
+                            onclick="toggleHint(this)">?</button>
+                    <input id="set-threshold" type="number" step="0.05" min="0" max="1">
+                    <span>0–1</span>
+                </div>
+                <div class="setting-hint" id="hint-presence_threshold">The filtered presence level (0–1) at which presence switches on/off. <b>Lower</b> = it triggers sooner and turns off later.</div>
+
+                <div class="input-group">
+                    <label for="set-server">Server</label>
+                    <button class="hint-btn" type="button" data-hint="server_url"
+                            aria-expanded="false" title="Base address of the receiving server, e.g. http://192.168.15.28:8088"
+                            onclick="toggleHint(this)">?</button>
+                    <input id="set-server" type="text" style="font-size:13px;text-align:left">
+                </div>
+                <div class="setting-hint" id="hint-server_url">Base URL of the server that receives the data. Readings go to <code>/api/v1/readings</code> and photos to <code>/api/v1/photos</code>. Must start with <code>http://</code> or <code>https://</code>.</div>
+
+                <div class="input-group">
+                    <label for="set-device">Device ID</label>
+                    <button class="hint-btn" type="button" data-hint="device_id"
+                            aria-expanded="false" title="Name sent with every upload so the server can identify this device."
+                            onclick="toggleHint(this)">?</button>
+                    <input id="set-device" type="text" style="font-size:13px;text-align:left">
+                </div>
+                <div class="setting-hint" id="hint-device_id">Identifier sent with every upload (<code>X-Device-Id</code> header and the <code>device</code> field) so the server can tell this Pi apart from others.</div>
+
+                <div class="btn-row">
+                    <button class="btn btn-open" id="set-upload" onclick="toggleUpload()">
+                        Upload: on
+                    </button>
+                    <button class="hint-btn" type="button" data-hint="upload_enabled"
+                            aria-expanded="false" title="Master switch: disables all readings and photos sent to the server."
+                            onclick="toggleHint(this)">?</button>
+                </div>
+                <div class="setting-hint" id="hint-upload_enabled">Master switch for uploads: when off, no readings and no photos are sent to the server. The toggle button above flips it immediately.</div>
+
+                <button class="btn btn-rotate" onclick="saveSettings()">
+                    ⚙ Save settings
+                </button>
+            </div>
+
+            <div class="history-note">Open = value, Close = −value · tap the ? on any row for what it changes</div>
         </div>
     </div>
 
