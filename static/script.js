@@ -648,6 +648,9 @@ function renderSettings(data) {
     const upload = document.getElementById("set-upload");
     upload.textContent = "Upload: " + (data.upload_enabled ? "on" : "off");
 
+    const features = document.getElementById("set-presence-features");
+    features.textContent = "Presence features: " + (data.presence_features ? "on" : "off");
+
     const status = document.getElementById("settings-status");
     status.textContent = "Settings · loaded";
     status.className = "status idle";
@@ -694,6 +697,19 @@ async function toggleUpload() {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ upload_enabled: next })
+        });
+        settingsState = await response.json();
+        renderSettings(settingsState);
+    } catch {}
+}
+
+async function togglePresenceFeatures() {
+    const next = !(settingsState && settingsState.presence_features);
+    try {
+        const response = await fetch("/settings", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ presence_features: next })
         });
         settingsState = await response.json();
         renderSettings(settingsState);

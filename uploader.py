@@ -11,7 +11,7 @@ from system import get_stats
 class Uploader:
     def __init__(self, scale, presence, auto_feeder, leds, base_url, device_id,
                  readings_interval=60.0, photo_interval=5.0, enabled=True,
-                 poll=1.0, timeout=5.0):
+                 features_enabled=True, poll=1.0, timeout=5.0):
         self.scale = scale
         self.presence = presence
         self.auto_feeder = auto_feeder
@@ -21,6 +21,7 @@ class Uploader:
         self.readings_interval = readings_interval
         self.photo_interval = photo_interval
         self.enabled = enabled
+        self.features_enabled = features_enabled
         self._poll = poll
         self._timeout = timeout
         self._last_reading = 0.0
@@ -62,7 +63,7 @@ class Uploader:
                 if now - self._last_reading >= self.readings_interval:
                     self._last_reading = now
                     self._send_reading(now)
-                if self._presence_now() and now - self._last_photo >= self.photo_interval:
+                if self.features_enabled and self._presence_now() and now - self._last_photo >= self.photo_interval:
                     self._last_photo = now
                     self._send_photo(now)
             time.sleep(self._poll)
@@ -178,6 +179,7 @@ class Uploader:
             state = dict(self.stats)
         state.update({
             "enabled": self.enabled,
+            "features_enabled": self.features_enabled,
             "base_url": self.base_url,
             "device_id": self.device_id,
             "readings_interval": self.readings_interval,

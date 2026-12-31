@@ -23,7 +23,7 @@ motor2 = StepperMotor(pins=config.MOTOR2_PINS, mode=settings.get("motor_mode"),
                       delay=settings.get("motor_delay_ms") / 1000.0,
                       ramp=settings.get("motor_ramp_pulses"),
                       start_delay=settings.get("motor_start_delay_ms") / 1000.0)
-camera = CameraTrigger(cooldown=60)
+camera = CameraTrigger(cooldown=60, enabled=settings.get("presence_features"))
 presence = PresenceSensor(
     pin=config.PIR_PIN,
     on_detect=camera.on_detect,
@@ -32,7 +32,7 @@ presence = PresenceSensor(
     threshold=settings.get("presence_threshold")
 )
 scale = HX711(dt_pin=config.HX711_DT_PIN, sck_pin=config.HX711_SCK_PIN)
-leds = Leds(pin=config.LED_PIN, presence=presence)
+leds = Leds(pin=config.LED_PIN, presence=presence, enabled=settings.get("presence_features"))
 weight_history = WeightLog(scale, presence)
 weight_history.start()
 auto_feeder = AutoFeeder(scale, motor)
@@ -43,7 +43,8 @@ uploader = Uploader(
     device_id=settings.get("device_id"),
     readings_interval=settings.get("readings_interval_s"),
     photo_interval=settings.get("photo_interval_s"),
-    enabled=settings.get("upload_enabled")
+    enabled=settings.get("upload_enabled"),
+    features_enabled=settings.get("presence_features")
 )
 uploader.start()
 
@@ -62,6 +63,9 @@ def apply_settings(values):
     uploader.readings_interval = values["readings_interval_s"]
     uploader.photo_interval = values["photo_interval_s"]
     uploader.enabled = values["upload_enabled"]
+    uploader.features_enabled = values["presence_features"]
+    camera.enabled = values["presence_features"]
+    leds.enabled = values["presence_features"]
 
 @app.post("/motor/open")
 def open_motor():
@@ -199,12 +203,16 @@ def set_leds():
     data = request.get_json(silent=True) or {}
     if "on" not in data:
         return jsonify({"status":"error","error":"on required"}), 400
+    if not settings.get("presence_features") and data["on"]:
+        return jsonify({"status":"error","error":"presence features are disabled in settings"}), 403
     if not leds.set(data["on"]):
         return jsonify({"status":"error","error":leds.error or "leds not available"}), 503
     return jsonify(leds.get_state())
 
 @app.post("/leds/toggle")
 def toggle_leds():
+    if not settings.get("presence_features"):
+        return jsonify({"status":"error","error":"presence features are disabled in settings"}), 403
     if not leds.toggle():
         return jsonify({"status":"error","error":leds.error or "leds not available"}), 503
     return jsonify(leds.get_state())

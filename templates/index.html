@@ -311,6 +311,16 @@
                 </div>
                 <div class="setting-hint" id="hint-upload_enabled">Master switch for uploads: when off, no readings and no photos are sent to the server. The toggle button above flips it immediately.</div>
 
+                <div class="btn-row">
+                    <button class="btn btn-open" id="set-presence-features" onclick="togglePresenceFeatures()">
+                        Presence features: on
+                    </button>
+                    <button class="hint-btn" type="button" data-hint="presence_features"
+                            aria-expanded="false" title="Enables the automatic presence behaviour: photos (saved and sent to the server) and the status light following motion. Turn off for testing so the feeder stays quiet."
+                            onclick="toggleHint(this)">?</button>
+                </div>
+                <div class="setting-hint" id="hint-presence_features">Presence-triggered features: when <b>on</b>, presence takes and sends photos and turns the status light on. When <b>off</b>, no photos are taken or uploaded and the light stays off; the presence sensor itself keeps running so the Presence tab still works. Readings, feeding and the manual Light button are unaffected.</div>
+
                 <button class="btn btn-rotate" onclick="saveSettings()">
                     ⚙ Save settings
                 </button>

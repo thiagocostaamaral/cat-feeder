@@ -86,12 +86,15 @@ def delete_photo(name):
 
 
 class CameraTrigger:
-    def __init__(self, cooldown=60):
+    def __init__(self, cooldown=60, enabled=True):
         self._cooldown = cooldown
+        self.enabled = enabled
         self._last_capture = 0
         self._lock = threading.Lock()
 
     def on_detect(self):
+        if not self.enabled:
+            return
         now = time.time()
         with self._lock:
             if now - self._last_capture < self._cooldown:

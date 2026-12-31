@@ -14,9 +14,10 @@ FOLLOW_INTERVAL = 0.5
 
 
 class Leds:
-    def __init__(self, pin=26, presence=None):
+    def __init__(self, pin=26, presence=None, enabled=True):
         self.pin = pin
         self.presence = presence
+        self.enabled = enabled
         self.on = False
         self.manual = False
         self.available = False
@@ -65,14 +66,15 @@ class Leds:
 
     def _follow(self):
         presence_now = self._presence_now()
+        target = presence_now and self.enabled
         changed = presence_now != self._last_presence
         self._last_presence = presence_now
-        if changed:
+        if changed or not self.enabled:
             self.manual = False
         if self.manual:
             return
-        if self.on != presence_now:
-            self._write(presence_now)
+        if self.on != target:
+            self._write(target)
         self.error = None
 
     def set(self, on):
@@ -95,7 +97,8 @@ class Leds:
         return {
             "on": self.on,
             "manual": self.manual,
-            "mode": "manual" if self.manual else "auto",
+            "mode": "manual" if self.manual else ("auto" if self.enabled else "disabled"),
+            "enabled": self.enabled,
             "presence": self._presence_now() if self.presence is not None else False,
             "presence_raw": bool(getattr(self.presence, "current", False)) if self.presence is not None else False,
             "available": self.available,

@@ -17,6 +17,7 @@ DEFAULTS = {
     "presence_release_s": float(getattr(config, "PRESENCE_RELEASE_S", 10.0)),
     "presence_threshold": float(getattr(config, "PRESENCE_THRESHOLD", 0.5)),
     "upload_enabled": bool(getattr(config, "UPLOAD_ENABLED", True)),
+    "presence_features": bool(getattr(config, "PRESENCE_FEATURES", True)),
     "server_url": str(getattr(config, "SERVER_URL", "http://192.168.15.28:8088")),
     "device_id": str(getattr(config, "DEVICE_ID", "cat-feeder")),
 }
@@ -71,7 +72,7 @@ class Settings:
                 return float(value)
             except (TypeError, ValueError):
                 raise ValueError("invalid value for %s" % key)
-        if key == "upload_enabled":
+        if key in ("upload_enabled", "presence_features"):
             return bool(value)
         if key == "motor_mode":
             if value not in ("full", "half"):
